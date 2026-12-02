@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Must match the version in Cargo.toml."
+        required: true
+        default: "v0.1.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
+          $ver = $tag.TrimStart('v')
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $iss = (Select-String -Path installer/kestrel.iss -Pattern '#define AppVersion "([^"]+)"').Matches.Groups[1].Value
+          if ($cargo -ne $ver -or $iss -ne $ver) { throw "Tag $tag does not match Cargo.toml ($cargo) / kestrel.iss ($iss)" }
+          "TAG=$tag" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VER=$ver" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package portable exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target\release\kestrel.exe dist\Kestrel-Portable.exe
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp installer\kestrel.iss
+          Get-ChildItem dist
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @("dist\Kestrel-Portable.exe", "dist\Kestrel-Setup-$env:VER.exe")
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "missing $f" } }
+          gh release view $env:TAG 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG $files --target ${{ github.sha }} --title "Kestrel $env:VER" --notes "Kestrel $env:VER. Setup = installer (recommended). Portable = single exe, keeps data next to itself."
+          } else {
+            gh release upload $env:TAG $files --clobber
+          }
