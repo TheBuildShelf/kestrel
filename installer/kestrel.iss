@@ -4,7 +4,7 @@
 ; Output: dist\Kestrel-Setup-0.1.0.exe
 
 #define AppName    "Kestrel"
-#define AppVersion "0.1.1"
+#define AppVersion "0.1.2"
 #define AppExe     "kestrel.exe"
 
 [Setup]

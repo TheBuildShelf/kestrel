@@ -436,7 +436,14 @@ impl App {
             .with_hotkeys_zoom(false)
             .with_custom_protocol("kestrel".into(), |_id, req| page_protocol(&req))
             .with_navigation_handler(|u| {
-                let ok = urls::is_safe_nav(&u) || urls::is_internal(&u) || u.starts_with("blob:") || u == "about:blank";
+                // Custom schemes (voicemod://, steam://, ...) must NOT be cancelled here: WebView2 only raises
+                // its "launching external app" event if the navigation is allowed to proceed, and that
+                // event is where the user-initiated check and the confirmation prompt happen.
+                let ok = urls::is_safe_nav(&u)
+                    || urls::is_internal(&u)
+                    || u.starts_with("blob:")
+                    || u == "about:blank"
+                    || !urls::is_blocked_external_scheme(&u);
                 if !ok {
                     crate::log_event(&format!("navigation refused: {}", u.chars().take(120).collect::<String>()));
                 }
@@ -852,6 +859,7 @@ impl App {
             }
             UserEvent::ExternalLaunch { uri, origin, user } => {
                 let site = urls::host_of(&origin);
+                crate::log_event(&format!("external launch requested: {}: user={} from={}", uri.split(':').next().unwrap_or(""), user, site));
                 if !user {
                     crate::log_event(&format!("external launch ignored (not user initiated): {}", uri.split(':').next().unwrap_or("")));
                 } else if urls::is_blocked_external_scheme(&uri) || uri.len() > 2048 {
