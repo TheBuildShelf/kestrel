@@ -100,7 +100,7 @@ release binary, then:
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" .\installer\kestrel.iss
-# -> dist\Kestrel-Setup-0.1.0.exe
+# -> dist\Kestrel-Setup-0.1.1.exe
 ```
 
 The installer is per-user (no admin prompt), adds a Start-menu entry and optional desktop icon, warns if the
