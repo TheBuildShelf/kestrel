@@ -1,0 +1,54 @@
+[package]
+name = "kestrel"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Kestrel - a fast, lightweight, privacy-first Windows browser (WebView2)"
+build = "build.rs"
+
+# Exact versions below were verified to resolve together (see README).
+[dependencies]
+tao = "=0.38.0"
+wry = { version = "=0.58.1", features = ["devtools"] }
+adblock = "=0.13.6"
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+ureq = { version = "=3.5.2", default-features = false, features = ["native-tls", "gzip"] }
+base64 = "=0.23.1"
+url = "=2.5.9"
+sha2 = "=0.11.2"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Globalization",
+] }
+windows-core = "=0.62.2"
+
+[build-dependencies]
+embed-resource = "=3.0.12"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

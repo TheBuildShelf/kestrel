@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DRM / Widevine test</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main>
+  <h1>DRM / Widevine test</h1>
+  <p class="muted">Checks whether this browser can decrypt protected video (EME). Nothing is sent anywhere; every check runs locally.</p>
+  <div class="card"><div class="big" id="verdict">Running checks...</div><p id="verdict-sub" class="muted"></p></div>
+  <h2>Environment</h2>
+  <table id="env"></table>
+  <h2>Key systems</h2>
+  <table id="ks"><tr><th>Key system</th><th>Result</th><th>Details</th></tr></table>
+  <h2>Widevine robustness levels</h2>
+  <table id="rob"><tr><th>Level</th><th>Result</th><th>Meaning</th></tr></table>
+  <h2>What this does and doesn't prove</h2>
+  <div class="card muted">
+    <p><strong>PASS</strong> on the license-request test means the Widevine decryption module (CDM) is installed, loads, and responds. It does not prove that a particular streaming service will play: services decide per account and per device which quality to allow.</p>
+    <p>Browsers using the WebView2 runtime generally get software-level Widevine (L3), so many services cap quality at SD/720p. Hardware levels (L1, <code>HW_SECURE_*</code>) are shown above when the runtime reports them, but they are not guaranteed.</p>
+    <p>If Widevine fails: install or repair the <em>Evergreen</em> WebView2 Runtime (not the Fixed Version runtime), reboot, and open this page again.</p>
+  </div>
+</main>
+<script src="/drm.js"></script>
+</body>
+</html>

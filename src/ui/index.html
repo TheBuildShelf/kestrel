@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kestrel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" class="vertical">
+  <aside id="tabbar">
+    <div id="tabs" role="tablist" aria-label="Tabs"></div>
+    <button id="newtab" class="icon" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+  </aside>
+  <main id="main">
+    <header id="toolbar">
+      <button id="back" class="icon" title="Back (Alt+Left)" aria-label="Back">&#8592;</button>
+      <button id="fwd" class="icon" title="Forward (Alt+Right)" aria-label="Forward">&#8594;</button>
+      <button id="reload" class="icon" title="Reload (Ctrl+R)" aria-label="Reload">&#8635;</button>
+      <div id="omni">
+        <input id="url" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+               placeholder="Search or enter address" aria-label="Address bar">
+        <button id="shield" class="chip" title="Tracker and ad blocking for this site" aria-label="Blocking">
+          <span id="shield-ico">&#128737;</span><span id="shield-n">0</span>
+        </button>
+        <button id="star" class="icon small" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark">&#9734;</button>
+      </div>
+      <button id="dl" class="icon" title="Downloads (Ctrl+J)" aria-label="Downloads">&#8681;<span id="dl-n" class="badge hidden"></span><span id="dl-bar" class="dlbar"><i></i></span></button>
+      <button id="menu" class="icon" title="Menu" aria-label="Menu">&#8942;</button>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </header>
+    <div id="findbar" class="bar hidden">
+      <input id="find-q" type="text" placeholder="Find in page" aria-label="Find in page" spellcheck="false">
+      <span id="find-res"></span>
+      <button id="find-prev" class="icon small" title="Previous (Shift+F3)">&#8593;</button>
+      <button id="find-next" class="icon small" title="Next (F3)">&#8595;</button>
+      <label class="check"><input id="find-case" type="checkbox"> Match case</label>
+      <button id="find-close" class="icon small" title="Close (Esc)">&#10005;</button>
+    </div>
+    <div id="permbar" class="bar hidden"></div>
+    <div id="content">
+      <section id="view" class="hidden"></section>
+      <div id="dropdown" class="pop hidden"></div>
+    </div>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

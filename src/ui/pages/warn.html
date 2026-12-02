@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connection not secure</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main>
+  <h1>This site doesn't support a secure connection</h1>
+  <p class="muted">Kestrel tried <code id="https"></code> first, but the server didn't answer over HTTPS.</p>
+  <div class="card">
+    <p>If you continue, everything you send or receive on <strong id="host"></strong> can be read or changed by anyone on the network between you and the site. Don't enter passwords or payment details.</p>
+  </div>
+  <p>
+    <a class="btn primary" id="back" href="/start">Go to the start page</a>
+    <a class="btn danger" id="go" href="#">Continue over HTTP</a>
+  </p>
+  <p class="muted" id="err"></p>
+</main>
+<script src="/warn.js"></script>
+</body>
+</html>

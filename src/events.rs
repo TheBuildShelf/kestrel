@@ -1,0 +1,31 @@
+//! Everything that can wake the main event loop. All variants are `Send` so WebView2 callbacks,
+//! worker threads and timers can post them through an `EventLoopProxy`.
+
+#[derive(Debug)]
+pub enum UserEvent {
+    /// Raw JSON from the UI shell (origin already verified by the IPC handler).
+    Ipc(String),
+    Hotkey(&'static str),
+    TabTitle(u32, String),
+    TabLoadStarted { tab: u32, url: String },
+    TabLoadFinished { tab: u32, url: String },
+    /// A net hook cancelled a navigation and wants `url` loaded instead.
+    TabNavigate(u32, String),
+    TabFavicon(u32, String),
+    TabAudio(u32, bool),
+    ExternalLaunch { uri: String, origin: String, user: bool },
+    NewWindow { opener: u32, url: String },
+    Permission { tab: u32, token: u32, kind: &'static str, host: String },
+    ElementFullscreen(u32, bool),
+    DownloadsChanged,
+    FilterStatus(String),
+    FiltersReady,
+    Segments { tab: u32, video: String, json: String },
+    Branding { tab: u32, video: String, json: String },
+    ClassIds { tab: u32, url: String, json: String },
+    Heap { tab: u32, bytes: u64 },
+    FindResult { tab: u32, found: bool },
+    Update { state: String, text: String, version: String },
+    UpdateReady { version: String, path: std::path::PathBuf, sha256: String },
+    Tick,
+}
