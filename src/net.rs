@@ -60,6 +60,11 @@ impl Net {
         self.tabs.entry(id).or_default()
     }
 
+    /// Hosts where all filtering is skipped: the person's per-site switch, sign-in providers, web apps.
+    pub fn bypass(&self, host: &str) -> bool {
+        self.site_is_off(host) || urls::is_auth_host(host) || urls::is_webapp_host(host)
+    }
+
     pub fn site_is_off(&self, host: &str) -> bool {
         let key = host.strip_prefix("www.").unwrap_or(host);
         self.site_off.contains(key)
@@ -175,7 +180,7 @@ impl Net {
         };
         let source = if is_document || top_url.is_empty() { url.to_string() } else { top_url };
         let site_host = if is_document { host.clone() } else { top_host };
-        let off = self.site_is_off(&site_host) || urls::is_auth_host(&host) || urls::is_auth_host(&site_host);
+        let off = self.bypass(&site_host) || self.bypass(&host);
 
         if self.s.adblock && !off {
             match self.filters.check(url, &source, request_type) {
@@ -204,7 +209,7 @@ impl Net {
             return None;
         }
         let host = urls::host_of(url);
-        if self.site_is_off(&host) || urls::is_auth_host(&host) {
+        if self.bypass(&host) {
             return Some("window.__kestrelOff=true;".to_string());
         }
         let mut pre = String::from("window.__kestrelOff=false;");
@@ -223,7 +228,7 @@ impl Net {
 
     /// Generic class/id cosmetic CSS from the lists of classes/ids found on the page.
     pub fn generic_cosmetic_js(&mut self, tab: u32, url: &str, classes: &[String], ids: &[String]) -> Option<String> {
-        if !self.s.adblock || !self.s.cosmetic_filtering || self.site_is_off(&urls::host_of(url)) {
+        if !self.s.adblock || !self.s.cosmetic_filtering || self.bypass(&urls::host_of(url)) {
             return None;
         }
         let (ex, gh) = {

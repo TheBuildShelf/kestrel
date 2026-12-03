@@ -181,6 +181,21 @@ pub fn is_compat_host(host: &str) -> bool {
     SUFFIXES.iter().any(|s| h == *s || h.ends_with(&format!(".{s}")))
 }
 
+/// Logged-in web apps (mail, docs, chat). They show no ad-network content that filter lists could remove, but
+/// they issue hundreds of requests and rebuild their DOM constantly, so request filtering plus a huge cosmetic
+/// stylesheet and class/id scanning only make them slower (e.g. a Gmail message taking long to open).
+pub fn is_webapp_host(host: &str) -> bool {
+    const HOSTS: &[&str] = &[
+        "mail.google.com", "inbox.google.com", "docs.google.com", "drive.google.com", "calendar.google.com",
+        "meet.google.com", "contacts.google.com", "keep.google.com", "chat.google.com", "sheets.google.com",
+        "slides.google.com", "outlook.live.com", "outlook.office.com", "outlook.office365.com", "teams.microsoft.com",
+        "teams.live.com", "app.slack.com", "notion.so", "www.notion.so", "figma.com", "www.figma.com",
+        "mail.yahoo.com", "mail.proton.me", "app.fastmail.com", "web.whatsapp.com", "web.telegram.org",
+    ];
+    let h = host.to_ascii_lowercase();
+    HOSTS.iter().any(|s| h == *s)
+}
+
 /// URL shapes typical of OAuth / SSO hand-offs (used to open script popups as real popups).
 pub fn looks_like_signin(url: &str) -> bool {
     let l = url.to_ascii_lowercase();
@@ -284,6 +299,8 @@ pub fn site_key(url: &str) -> String {
 mod tests {
     #[test]
     fn auth_hosts() {
+        assert!(super::is_webapp_host("mail.google.com"));
+        assert!(!super::is_webapp_host("evil.mail.google.com.example.org"));
         assert!(super::is_compat_host("passport.twitch.tv"));
         assert!(super::is_compat_host("hcaptcha.com"));
         assert!(!super::is_compat_host("nottwitch.tv.example.com"));

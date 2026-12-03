@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 rem Builds the release exe, the portable package and (if Inno Setup is installed) the installer.
-rem Outputs: dist\Kestrel-Portable\Kestrel-Portable.exe, dist\Kestrel-Portable.zip, dist\Kestrel-Setup-0.1.3.exe
+rem Outputs: dist\Kestrel-Portable\Kestrel-Portable.exe, dist\Kestrel-Portable.zip, dist\Kestrel-Setup-0.1.4.exe
 
 echo === Building release + portable package ===
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-portable.ps1"
