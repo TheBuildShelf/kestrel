@@ -194,7 +194,7 @@ impl Net {
                 }
             }
         }
-        let strip = self.s.block_third_party_cookies && !is_document && !off && FilterManager::is_third_party(url, &source);
+        let strip = self.s.block_third_party_cookies && !is_document && !off && !urls::is_compat_host(&site_host) && FilterManager::is_third_party(url, &source);
         allow(strip, self.s.send_gpc)
     }
 

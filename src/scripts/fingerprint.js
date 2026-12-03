@@ -5,9 +5,25 @@
   'use strict';
   try {
     if (!CFG || location.hostname === 'kestrel.localhost') return;
-    // Sign-in providers: leave the page untouched (risk checks / WebAuthn / canvas probes can hang under shims).
-    if (/(^|\.)(live\.com|microsoftonline\.com|microsoft\.com|msauth\.net|msftauth\.net|office\.com|office365\.com|outlook\.com|hotmail\.com|xbox\.com|msn\.com|sharepoint\.com|accounts\.google\.com|accounts\.youtube\.com|apple\.com|icloud\.com|yahoo\.com|aol\.com|proton\.me|protonmail\.com|fastmail\.com|zoho\.com|okta\.com|auth0\.com|onelogin\.com)$/i.test(location.hostname)) return;
-    var def = function (obj, name, val) { try { Object.defineProperty(obj, name, { get: function () { return val; }, configurable: true }); } catch (e) {} };
+    // Login / anti-bot sites (kept in step with urls::is_compat_host in the app): leave the page untouched,
+    // because their integrity checks reject pages whose built-in APIs have been altered ("browser not supported").
+    if (/(^|\.)(live\.com|microsoftonline\.com|microsoft\.com|msauth\.net|msftauth\.net|office\.com|office365\.com|outlook\.com|hotmail\.com|xbox\.com|xboxlive\.com|msn\.com|sharepoint\.com|accounts\.google\.com|accounts\.youtube\.com|apple\.com|icloud\.com|yahoo\.com|aol\.com|proton\.me|protonmail\.com|fastmail\.com|zoho\.com|okta\.com|auth0\.com|onelogin\.com|hcaptcha\.com|arkoselabs\.com|challenges\.cloudflare\.com|recaptcha\.net|twitch\.tv|twitchcdn\.net|ttvnw\.net|jtvnw\.net|kick\.com|discord\.com|discordapp\.com|github\.com|reddit\.com|amazon\.com|paypal\.com|steampowered\.com|steamcommunity\.com|spotify\.com|netflix\.com|tiktok\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|linkedin\.com|epicgames\.com|roblox\.com|ea\.com|ubisoft\.com|battle\.net|blizzard\.com|google\.com|youtube\.com|minecraft\.net|voicemod\.net)$/i.test(location.hostname)) return;
+    // Make every function we replace report itself as native code, so integrity checks that print
+    // Function.prototype.toString() or compare names do not see a tampered browser.
+    var fts = Function.prototype.toString, nat = new WeakMap();
+    var tsm = function toString() { var o = nat.get(this); return o !== undefined ? o : fts.call(this); };
+    nat.set(tsm, fts.call(fts));
+    try { Object.defineProperty(Function.prototype, 'toString', { value: tsm, configurable: true, writable: true }); } catch (e) {}
+    function mask(fn, orig, label) {
+      try {
+        nat.set(fn, orig ? fts.call(orig) : 'function ' + label + '() { [native code] }');
+        if (orig) Object.defineProperty(fn, 'name', { value: orig.name, configurable: true });
+      } catch (e) {}
+      return fn;
+    }
+    var def = function (obj, name, val) {
+      try { Object.defineProperty(obj, name, { get: mask(function () { return val; }, null, 'get ' + name), configurable: true }); } catch (e) {}
+    };
 
     if (CFG.gpc) {
       def(Navigator.prototype, 'globalPrivacyControl', true);
@@ -37,25 +53,25 @@
       } catch (e) { return null; }
     }
     var tdu = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function () { var c = noisy(this); return tdu.apply(c || this, arguments); };
+    HTMLCanvasElement.prototype.toDataURL = mask(function () { var c = noisy(this); return tdu.apply(c || this, arguments); }, tdu);
     var tb = HTMLCanvasElement.prototype.toBlob;
-    HTMLCanvasElement.prototype.toBlob = function () { var c = noisy(this); return tb.apply(c || this, arguments); };
+    HTMLCanvasElement.prototype.toBlob = mask(function () { var c = noisy(this); return tb.apply(c || this, arguments); }, tb);
     var gid = CanvasRenderingContext2D.prototype.getImageData;
-    CanvasRenderingContext2D.prototype.getImageData = function () {
+    CanvasRenderingContext2D.prototype.getImageData = mask(function () {
       var r = gid.apply(this, arguments);
       try { var d = r.data, n = Math.min(16, (d.length / 4) | 0); for (var i = 0; i < n; i++) { d[((rnd() * (d.length / 4)) | 0) * 4] ^= 1; } } catch (e) {}
       return r;
-    };
+    }, gid);
 
     // WebGL: hide the exact GPU vendor/renderer strings.
     function patchGL(proto) {
       if (!proto || !proto.getParameter) return;
       var gp = proto.getParameter;
-      proto.getParameter = function (p) {
+      proto.getParameter = mask(function (p) {
         if (p === 0x9245) return 'Google Inc.';                       // UNMASKED_VENDOR_WEBGL
         if (p === 0x9246) return 'ANGLE (Generic Renderer)';          // UNMASKED_RENDERER_WEBGL
         return gp.apply(this, arguments);
-      };
+      }, gp);
     }
     patchGL(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
     patchGL(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
@@ -63,15 +79,15 @@
     // Audio fingerprint noise.
     if (window.AnalyserNode) {
       var gff = AnalyserNode.prototype.getFloatFrequencyData;
-      AnalyserNode.prototype.getFloatFrequencyData = function (a) { gff.apply(this, arguments); try { for (var i = 0; i < a.length; i += 8) a[i] += (rnd() - 0.5) * 1e-4; } catch (e) {} };
+      AnalyserNode.prototype.getFloatFrequencyData = mask(function (a) { gff.apply(this, arguments); try { for (var i = 0; i < a.length; i += 8) a[i] += (rnd() - 0.5) * 1e-4; } catch (e) {} }, gff);
     }
     if (window.AudioBuffer) {
       var seen = new WeakSet(), gcd = AudioBuffer.prototype.getChannelData;
-      AudioBuffer.prototype.getChannelData = function () {
+      AudioBuffer.prototype.getChannelData = mask(function () {
         var a = gcd.apply(this, arguments);
         if (!seen.has(a)) { seen.add(a); try { for (var i = 0; i < a.length; i += 127) a[i] += (rnd() - 0.5) * 1e-7; } catch (e) {} }
         return a;
-      };
+      }, gcd);
     }
   } catch (e) { /* never break the page */ }
 })(/*CFG*/{});

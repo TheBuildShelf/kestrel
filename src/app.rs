@@ -223,7 +223,6 @@ pub struct App {
     update_ready: Option<(String, std::path::PathBuf, String)>,
     update_ui: (String, String, String),
     hook_error: Option<String>,
-    ua: String,
 }
 
 /// about:blank popups (used by MSAL-style sign-in) are allowed at most once per 3 seconds.
@@ -281,13 +280,6 @@ impl App {
         platform::load_extensions(&ui, &ext_dir);
         platform::set_tracking_prevention(&ui, 2);
 
-        let major = platform::webview2_version()
-            .and_then(|v| v.split('.').next().and_then(|m| m.parse::<u32>().ok()))
-            .unwrap_or(140);
-        let ua = format!(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
-        );
-
         let filters_dir = data_dir.join("filters");
         let mut app = App {
             window,
@@ -318,7 +310,6 @@ impl App {
             update_ready: None,
             update_ui: ("idle".into(), String::new(), String::new()),
             hook_error: None,
-            ua,
         };
         app.update_page_data();
         app.apply_theme();
@@ -431,7 +422,8 @@ impl App {
         let (p_title, p_win) = (self.proxy.clone(), self.proxy.clone());
         let mut b = win_opts(WebViewBuilder::new_with_web_context(&mut self.ctx), &self.browser_args)
             .with_bounds(r)
-            .with_user_agent(self.ua.clone())
+            // No custom user agent: WebView2's stock Edge identity matches its client-hint headers, which
+            // sites' "supported browser" checks compare. A hand-made UA string looked tampered with.
             .with_devtools(true)
             .with_hotkeys_zoom(false)
             .with_custom_protocol("kestrel".into(), |_id, req| page_protocol(&req))

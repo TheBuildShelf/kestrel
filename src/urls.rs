@@ -156,8 +156,27 @@ pub fn is_auth_host(host: &str) -> bool {
         "accounts.google.com", "accounts.youtube.com", "gstatic.com",
         "appleid.apple.com", "idmsa.apple.com", "icloud.com", "apple.com",
         "login.yahoo.com", "yahoo.com", "aol.com", "proton.me", "protonmail.com", "fastmail.com", "zoho.com",
+        "hcaptcha.com", "arkoselabs.com", "funcaptcha.com", "challenges.cloudflare.com", "recaptcha.net",
         "okta.com", "oktapreview.com", "auth0.com", "duosecurity.com", "onelogin.com", "pingidentity.com",
     ];
+    let h = host.to_ascii_lowercase();
+    SUFFIXES.iter().any(|s| h == *s || h.ends_with(&format!(".{s}")))
+}
+
+/// Sites with login / anti-bot integrity checks that reject browsers whose page APIs look tampered with
+/// ("browser not supported"). Fingerprint shims and third-party cookie stripping are skipped for these.
+pub fn is_compat_host(host: &str) -> bool {
+    const SUFFIXES: &[&str] = &[
+        "twitch.tv", "twitchcdn.net", "ttvnw.net", "jtvnw.net", "twitchapps.com", "kick.com",
+        "discord.com", "discordapp.com", "github.com", "reddit.com", "redd.it", "amazon.com",
+        "paypal.com", "steampowered.com", "steamcommunity.com", "spotify.com", "netflix.com",
+        "tiktok.com", "instagram.com", "facebook.com", "x.com", "twitter.com", "linkedin.com",
+        "epicgames.com", "roblox.com", "ea.com", "ubisoft.com", "battle.net", "blizzard.com",
+        "google.com", "youtube.com", "minecraft.net", "voicemod.net",
+    ];
+    if is_auth_host(host) {
+        return true;
+    }
     let h = host.to_ascii_lowercase();
     SUFFIXES.iter().any(|s| h == *s || h.ends_with(&format!(".{s}")))
 }
@@ -265,6 +284,9 @@ pub fn site_key(url: &str) -> String {
 mod tests {
     #[test]
     fn auth_hosts() {
+        assert!(super::is_compat_host("passport.twitch.tv"));
+        assert!(super::is_compat_host("hcaptcha.com"));
+        assert!(!super::is_compat_host("nottwitch.tv.example.com"));
         assert!(super::is_blocked_external_scheme("javascript:alert(1)"));
         assert!(!super::is_blocked_external_scheme("steam://run/1"));
         assert!(super::is_auth_host("sisu.xboxlive.com"));
