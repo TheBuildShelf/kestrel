@@ -335,6 +335,22 @@ unsafe fn install_inner(wv: &WebView, tab: u32, proxy: &EventLoopProxy<UserEvent
             )?;
         }
 
+        // ---- Ctrl+wheel / pinch zoom: WebView2 zooms natively, we mirror the factor into the tab -------
+        {
+            let p = proxy.clone();
+            controller.add_ZoomFactorChanged(
+                &ZoomFactorChangedEventHandler::create(Box::new(move |ctrl, _| {
+                    if let Some(c) = ctrl {
+                        let mut z = 1.0f64;
+                        c.ZoomFactor(&mut z)?;
+                        let _ = p.send_event(UserEvent::ZoomChanged { tab, factor: z });
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+
         // ---- permission prompts (camera / mic / location / notifications) -----------------------
         {
             let p = proxy.clone();

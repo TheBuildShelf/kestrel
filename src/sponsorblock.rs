@@ -34,9 +34,9 @@ pub fn sb_config(s: &Settings) -> Value {
 }
 
 /// Scripts to register (document-start, all tabs) for the current settings.
-pub fn init_scripts(s: &Settings) -> Vec<String> {
+pub fn init_scripts(s: &Settings, fp_off: &[String]) -> Vec<String> {
     let mut v = Vec::new();
-    v.push(with_cfg(FINGERPRINT_JS, &json!({ "gpc": s.send_gpc, "fp": s.fingerprint_resistance })));
+    v.push(with_cfg(FINGERPRINT_JS, &json!({ "gpc": s.send_gpc, "fp": s.fingerprint_resistance, "fp_off": fp_off })));
     v.push(with_cfg(SPONSORBLOCK_JS, &sb_config(s)));
     v.push(with_cfg(YT_ADBLOCK_JS, &json!({ "enabled": s.youtube_adblock && s.adblock })));
     v
@@ -209,7 +209,8 @@ mod tests {
     #[test]
     fn scripts_get_config() {
         let s = Settings::default();
-        let sc = init_scripts(&s);
+        let sc = init_scripts(&s, &["example.org".to_string()]);
+        assert!(sc[0].contains("example.org"));
         assert_eq!(sc.len(), 3);
         assert!(sc[1].contains("\"sponsor\":\"skip\""));
         assert!(!sc[1].contains("/*CFG*/{}"));

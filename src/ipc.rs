@@ -51,7 +51,15 @@ pub enum Cmd {
     SiteToggle { host: String, enabled: bool },
     PermissionAnswer { token: u32, allow: bool, remember: bool },
     SitePermClear { host: String },
+    SiteInfo { host: String },
+    SiteFp { host: String, enabled: bool },
+    /// `allow`: Some(true) = always allow, Some(false) = always block, None = ask again.
+    SitePermSet { host: String, kind: String, allow: Option<bool> },
     ListSitePerms,
+    /// Ask for the sanitised report text to review.
+    ReportDraft,
+    /// Open a prefilled GitHub issue (text is what the user reviewed).
+    ReportOpen { title: String, body: String },
     ListDownloads,
     DownloadPause { id: u32 },
     DownloadResume { id: u32 },
@@ -109,7 +117,14 @@ impl Cmd {
             Cmd::BookmarkToggle { url, title } => short(url, MAX_URL) && short(title, 512),
             Cmd::ListBookmarks { q } | Cmd::ListHistory { q } => short(q, 512),
             Cmd::SetSetting { key, .. } => short(key, 64),
-            Cmd::SiteToggle { host, .. } | Cmd::SitePermClear { host } => ok_host(host),
+            Cmd::SiteToggle { host, .. }
+            | Cmd::SitePermClear { host }
+            | Cmd::SiteInfo { host }
+            | Cmd::SiteFp { host, .. } => ok_host(host),
+            Cmd::ReportOpen { title, body } => title.len() <= 200 && body.len() <= 20_000 && !title.contains('\0') && !body.contains('\0'),
+            Cmd::SitePermSet { host, kind, .. } => {
+                ok_host(host) && matches!(kind.as_str(), "camera" | "microphone" | "location" | "notifications")
+            }
             Cmd::RemoveExtension { dir } => crate::import::safe_folder_name(dir),
             Cmd::ImportBookmarks { browser } => browser == "chrome" || browser == "edge",
             Cmd::Hotkey { name } => HOTKEY_NAMES.contains(&name.as_str()),

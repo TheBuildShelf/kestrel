@@ -11,6 +11,7 @@ mod import;
 mod ipc;
 mod net;
 mod platform;
+mod report;
 mod settings;
 mod sponsorblock;
 mod storage;
@@ -66,6 +67,13 @@ fn main() {
 /// Diagnostic breadcrumb (popups / blocked navigations) written to kestrel.log next to the data.
 pub fn log_event(line: &str) {
     log_line(&data_dir(), line);
+}
+
+/// Last `max` lines of kestrel.log (empty if there is none).
+pub fn log_tail(max: usize) -> String {
+    let text = std::fs::read_to_string(data_dir().join("kestrel.log")).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(max)..].join("\n")
 }
 
 fn log_line(dir: &std::path::Path, line: &str) {

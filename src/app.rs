@@ -10,6 +10,7 @@ use crate::events::UserEvent;
 use crate::ipc::{self, Cmd};
 use crate::net::with_net;
 use crate::platform::{self, DlAction};
+use crate::report;
 use crate::settings::Settings;
 use crate::storage::with_store;
 use crate::{sponsorblock, urls};
@@ -417,7 +418,8 @@ impl App {
     // ---------------------------------------------------------------------------------------
 
     fn create_wv(&mut self, id: u32, url: &str) -> Result<WebView, String> {
-        let inits = sponsorblock::init_scripts(&self.settings);
+        let fp_off = with_store(|s| s.fp_off_hosts()).unwrap_or_default();
+        let inits = sponsorblock::init_scripts(&self.settings, &fp_off);
         let r = self.tab_rect();
         let (p_title, p_win) = (self.proxy.clone(), self.proxy.clone());
         let mut b = win_opts(WebViewBuilder::new_with_web_context(&mut self.ctx), &self.browser_args)
@@ -425,7 +427,7 @@ impl App {
             // No custom user agent: WebView2's stock Edge identity matches its client-hint headers, which
             // sites' "supported browser" checks compare. A hand-made UA string looked tampered with.
             .with_devtools(true)
-            .with_hotkeys_zoom(false)
+            .with_hotkeys_zoom(true) // enables Ctrl+wheel/pinch; Ctrl +/-/0 are taken by our own accelerator handler first
             .with_custom_protocol("kestrel".into(), |_id, req| page_protocol(&req))
             .with_navigation_handler(|u| {
                 // Custom schemes (voicemod://, steam://, ...) must NOT be cancelled here: WebView2 only raises
@@ -701,6 +703,7 @@ impl App {
                     "hibernated": t.wv.is_none(),
                     "blocked": blocked,
                     "site": urls::site_key(&t.url),
+                    "host": urls::host_of(&t.url),
                     "site_off": off,
                     "internal": urls::is_internal(&t.url),
                 });
@@ -814,6 +817,23 @@ impl App {
                 }
             }
             UserEvent::Hotkey(name) => self.hotkey(name),
+            UserEvent::ZoomChanged { tab, factor } => {
+                let cur = self.tab(tab).map(|t| t.zoom).unwrap_or(1.0);
+                if (factor - cur).abs() > 0.001 {
+                    let f = factor.clamp(0.25, 5.0);
+                    let host = self.tab(tab).map(|t| urls::host_of(&t.url)).unwrap_or_default();
+                    if let Some(t) = self.tab_mut(tab) {
+                        t.zoom = f;
+                    }
+                    if !host.is_empty() {
+                        with_store(|s| s.set_zoom(&host, f));
+                    }
+                    if tab == self.active {
+                        self.send(json!({"type": "zoom", "zoom": f}));
+                    }
+                    self.push_state();
+                }
+            }
             UserEvent::TabTitle(id, title) => {
                 let title: String = title.chars().take(300).collect();
                 let url = self.tab(id).map(|t| t.url.clone()).unwrap_or_default();
@@ -949,9 +969,9 @@ impl App {
             UserEvent::Heap { tab, bytes } => {
                 self.heaps.insert(tab, bytes);
             }
-            UserEvent::FindResult { tab, found } => {
+            UserEvent::FindResult { tab, found, cur, total } => {
                 if tab == self.active {
-                    self.send(json!({"type": "find_result", "found": found}));
+                    self.send(json!({"type": "find_result", "found": found, "cur": cur, "total": total}));
                 }
             }
             UserEvent::Tick => self.on_tick(),
@@ -1161,6 +1181,21 @@ impl App {
         self.push_state();
     }
 
+    fn send_site_info(&mut self, host: &str) {
+        let key = host.strip_prefix("www.").unwrap_or(host).to_ascii_lowercase();
+        let (adblock_off, fp_off, zoom) = with_store(|s| {
+            (s.adblock_off_hosts().contains(&key), s.fp_off_hosts().contains(&key), s.get_zoom(&key))
+        })
+        .unwrap_or((false, false, 1.0));
+        let mut perms = serde_json::Map::new();
+        for kind in ["camera", "microphone", "location", "notifications"] {
+            let v = with_store(|s| s.perm_get(host, kind)).flatten();
+            perms.insert(kind.to_string(), v.map(Value::Bool).unwrap_or(Value::Null));
+        }
+        self.send(json!({"type": "site_info", "host": host, "adblock_off": adblock_off, "fp_off": fp_off,
+                         "zoom": zoom, "perms": perms}));
+    }
+
     fn zoom(&mut self, id: u32, action: &str) {
         let cur = self.tab(id).map(|t| t.zoom).unwrap_or(1.0);
         let next = match action {
@@ -1327,11 +1362,30 @@ impl App {
                     return;
                 }
                 let q = Value::String(query).to_string();
-                let js = format!("(function(){{try{{return !!window.find({q},{case},{},true,false,false,false);}}catch(e){{return false;}}}})()", !forward);
+                // Find with the built-in window.find, then count matches in the visible page text and work out
+                // which one is selected (match start <= selection start). Counting is capped at 10 000.
+                let js = format!(
+                    "(function(q,cs,back){{try{{var f=!!window.find(q,cs,back,true,false,false,false);\
+                     var s=getSelection(),sn=null,so=0;if(s&&s.rangeCount){{var r0=s.getRangeAt(0);sn=r0.startContainer;so=r0.startOffset;}}\
+                     var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{{acceptNode:function(n){{var p=n.parentElement;\
+                     if(!p)return 3;var t=p.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='NOSCRIPT')return 2;\
+                     if(p.checkVisibility&&!p.checkVisibility())return 2;return 1;}}}});\
+                     var buf=[],len=0,selOff=-1,n;while((n=w.nextNode())){{if(n===sn)selOff=len+so;buf.push(n.nodeValue);len+=n.nodeValue.length;if(len>5e6)break;}}\
+                     var hay=cs?buf.join(''):buf.join('').toLowerCase(),nd=cs?q:q.toLowerCase(),c=0,cur=0,pos=0;\
+                     if(nd){{while((pos=hay.indexOf(nd,pos))!==-1){{c++;if(selOff>=0&&pos<=selOff)cur=c;pos+=nd.length;if(c>=10000)break;}}}}\
+                     return JSON.stringify({{f:f,c:c,i:cur}});}}catch(e){{return JSON.stringify({{f:false,c:0,i:0}});}}}})({q},{case},{})",
+                    !forward
+                );
                 if let Some(w) = self.wv_of(tab) {
                     let p = self.proxy.clone();
                     let _ = w.evaluate_script_with_callback(&js, move |r| {
-                        let _ = p.send_event(UserEvent::FindResult { tab, found: r.trim() == "true" });
+                        // The callback result is a JSON string literal containing JSON.
+                        let inner: String = serde_json::from_str(&r).unwrap_or_default();
+                        let v: Value = serde_json::from_str(&inner).unwrap_or(Value::Null);
+                        let found = v.get("f").and_then(Value::as_bool).unwrap_or(false);
+                        let total = v.get("c").and_then(Value::as_u64).unwrap_or(0) as u32;
+                        let cur = v.get("i").and_then(Value::as_u64).unwrap_or(0) as u32;
+                        let _ = p.send_event(UserEvent::FindResult { tab, found, cur, total });
                     });
                 }
             }
@@ -1400,6 +1454,51 @@ impl App {
                     let _ = w.reload();
                 }
                 self.push_state();
+            }
+            Cmd::SiteInfo { host } => self.send_site_info(&host),
+            Cmd::ReportDraft => {
+                let site = self.tab(self.active).map(|t| urls::host_of(&t.url)).unwrap_or_default();
+                let site = if site == urls::INTERNAL_HOST { String::new() } else { site };
+                let v = platform::webview2_version().unwrap_or_default();
+                let text = report::build(env!("CARGO_PKG_VERSION"), &v, &self.settings, &site, &crate::log_tail(40));
+                self.send(json!({"type": "report_draft", "text": text}));
+            }
+            Cmd::ReportOpen { title, body } => {
+                let title = if title.trim().is_empty() { "Problem report".to_string() } else { title };
+                match report::issue_url(&self.settings.update_repo, &title, &body) {
+                    Some(u) => {
+                        self.open_tab(&u, true, None);
+                    }
+                    None => self.toast("Could not build the report link"),
+                }
+            }
+            Cmd::SiteFp { host, enabled } => {
+                let key = host.strip_prefix("www.").unwrap_or(&host).to_ascii_lowercase();
+                with_store(|s| s.set_fp_off(&key, !enabled));
+                // The host list is baked into the page's init script, so rebuild this tab's webview
+                // (same path as waking a hibernated tab) to apply the change.
+                let id = self.active;
+                let live = self.wv_of(id).and_then(|w| w.url().ok());
+                if let Some(u) = live.filter(|u| urls::is_safe_nav(u)) {
+                    if let Some(t) = self.tab_mut(id) {
+                        t.wv = None;
+                    }
+                    with_net(|n| n.forget_tab(id));
+                    self.load(id, &u);
+                }
+                self.send_site_info(&host);
+            }
+            Cmd::SitePermSet { host, kind, allow } => {
+                match allow {
+                    Some(a) => {
+                        let k: &str = &kind;
+                        with_store(|s| s.perm_set(&host, k, a));
+                    }
+                    None => {
+                        with_store(|s| s.perm_remove(&host, &kind));
+                    }
+                }
+                self.send_site_info(&host);
             }
             Cmd::PermissionAnswer { token, allow, remember } => {
                 platform::resolve_permission(token, allow);

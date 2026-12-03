@@ -6,6 +6,8 @@ pub enum UserEvent {
     /// Raw JSON from the UI shell (origin already verified by the IPC handler).
     Ipc(String),
     Hotkey(&'static str),
+    /// The page zoom changed outside our own zoom() (Ctrl+wheel, pinch).
+    ZoomChanged { tab: u32, factor: f64 },
     TabTitle(u32, String),
     TabLoadStarted { tab: u32, url: String },
     TabLoadFinished { tab: u32, url: String },
@@ -24,7 +26,7 @@ pub enum UserEvent {
     Branding { tab: u32, video: String, json: String },
     ClassIds { tab: u32, url: String, json: String },
     Heap { tab: u32, bytes: u64 },
-    FindResult { tab: u32, found: bool },
+    FindResult { tab: u32, found: bool, cur: u32, total: u32 },
     Update { state: String, text: String, version: String },
     UpdateReady { version: String, path: std::path::PathBuf, sha256: String },
     Tick,

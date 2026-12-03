@@ -30,6 +30,8 @@
       def(Navigator.prototype, 'doNotTrack', '1');
     }
     if (!CFG.fp) return;
+    // Per-site switch from the site panel (host list is baked in when the tab's webview is created).
+    if (CFG.fp_off && CFG.fp_off.indexOf(location.hostname.replace(/^www\./, '').toLowerCase()) >= 0) return;
 
     // Per-session seed: noise is stable inside one browser session (sites keep working) but differs across sessions.
     var seed = (crypto.getRandomValues(new Uint32Array(1))[0] | 0) || 1;

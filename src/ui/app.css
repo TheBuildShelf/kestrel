@@ -117,6 +117,13 @@ table.t td.n{text-align:right}
 .sug .st{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sug .su{color:var(--muted);max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .shieldpop{padding:14px;min-width:290px;border-radius:14px}
+.shieldpop .zbtns{display:flex;gap:4px}
+.shieldpop .zb{min-width:30px;padding:3px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.shieldpop .zb:hover{background:var(--hover,rgba(127,127,127,.15))}
+.shieldpop .psel{border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;padding:3px 6px}
+.rpt .rptitle,.rpt .rptxt{width:100%;box-sizing:border-box;margin-top:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;padding:6px 8px;font:inherit}
+.rpt .rptxt{font:12px/1.4 ui-monospace,Consolas,monospace;resize:vertical}
+.rpt .row{justify-content:flex-end;gap:8px;margin-top:8px}
 .shieldpop .big{font-size:26px;font-weight:700}
 .note{color:var(--muted);font-size:12px;margin-top:6px}
 .pad{padding:6px}

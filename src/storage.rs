@@ -93,6 +93,8 @@ impl Storage {
                 state TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0, received INTEGER NOT NULL DEFAULT 0,
                 started INTEGER NOT NULL);",
         )?;
+        // Added later: per-site fingerprint-protection switch (errors if the column already exists: ignore).
+        let _ = conn.execute("ALTER TABLE site_prefs ADD COLUMN fp_off INTEGER NOT NULL DEFAULT 0", []);
         Ok(Self { conn })
     }
 
@@ -284,6 +286,24 @@ impl Storage {
         Ok(())
     }
 
+    pub fn fp_off_hosts(&self) -> Vec<String> {
+        let Ok(mut st) = self.conn.prepare("SELECT host FROM site_prefs WHERE fp_off=1") else {
+            return vec![];
+        };
+        st.query_map([], |r| r.get(0))
+            .map(|rows| rows.filter_map(Result::ok).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn set_fp_off(&self, host: &str, off: bool) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO site_prefs(host,fp_off) VALUES(?1,?2)
+             ON CONFLICT(host) DO UPDATE SET fp_off=excluded.fp_off",
+            params![host, off as i64],
+        )?;
+        Ok(())
+    }
+
     pub fn get_zoom(&self, host: &str) -> f64 {
         self.conn
             .query_row("SELECT zoom FROM site_prefs WHERE host=?1", params![host], |r| r.get(0))
@@ -322,6 +342,12 @@ impl Storage {
              ON CONFLICT(host,kind) DO UPDATE SET allow=excluded.allow",
             params![host, kind, allow as i64],
         )?;
+        Ok(())
+    }
+
+    /// Back to "ask": forget one stored answer.
+    pub fn perm_remove(&self, host: &str, kind: &str) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM site_perms WHERE host=?1 AND kind=?2", params![host, kind])?;
         Ok(())
     }
 
@@ -440,6 +466,13 @@ mod tests {
         assert_eq!(s.adblock_off_hosts(), vec!["a.com".to_string()]);
         s.set_adblock_off("a.com", false).unwrap();
         assert!(s.adblock_off_hosts().is_empty());
+        s.set_fp_off("fp.com", true).unwrap();
+        assert_eq!(s.fp_off_hosts(), vec!["fp.com".to_string()]);
+        assert!(s.adblock_off_hosts().is_empty());
+        s.perm_set("a.com", "camera", true).unwrap();
+        assert_eq!(s.perm_get("a.com", "camera"), Some(true));
+        s.perm_remove("a.com", "camera").unwrap();
+        assert_eq!(s.perm_get("a.com", "camera"), None);
         assert_eq!(s.get_zoom("a.com"), 1.0);
         s.set_zoom("a.com", 1.5).unwrap();
         assert_eq!(s.get_zoom("a.com"), 1.5);

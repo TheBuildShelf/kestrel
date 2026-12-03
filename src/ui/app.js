@@ -279,6 +279,7 @@
       { label: 'Full screen', key: 'F11', run: function () { post({ cmd: 'fullscreen' }); } },
       { label: S.settings.layout === 'vertical' ? 'Use horizontal tabs' : 'Use vertical tabs', run: function () { post({ cmd: 'set_setting', key: 'layout', value: S.settings.layout === 'vertical' ? 'horizontal' : 'vertical' }); } },
       { label: 'DRM / Widevine test', run: function () { if (t) post({ cmd: 'navigate', tab: t.id, input: 'about:drm' }); } },
+      { label: 'Report a problem...', run: function () { reportPop(); } },
       { label: 'Settings', key: 'Ctrl+,', run: function () { openView('settings'); } }
     ], o.w - 250, 0, 240);
     syncOverlay();
@@ -298,25 +299,93 @@
     ], Math.min(cx, o.x + o.w - 230) - o.x, Math.max(0, cy - o.y), 220);
     syncOverlay();
   }
+  // Report a problem: shows the sanitised text for review; nothing leaves the browser until the user clicks.
+  function reportPop() {
+    closeMenus(); menuOpen = 'report';
+    var d = $('#dropdown'); clear(d);
+    var ta = h('textarea', { class: 'rptxt', rows: '14', spellcheck: 'false' });
+    ta.value = 'Collecting diagnostics...';
+    var title = h('input', { class: 'rptitle', type: 'text', placeholder: 'Short summary of the problem', maxlength: '120' });
+    d.appendChild(h('div', { class: 'shieldpop rpt' }, [
+      h('div', { class: 'hd', text: 'Report a problem' }),
+      h('div', { class: 'note', text: 'Review and edit everything below. Nothing is sent automatically: the button opens a GitHub issue draft in a new tab that you submit yourself. No history, bookmarks, cookies or page contents are included.' }),
+      title, ta,
+      h('div', { class: 'row' }, [
+        h('button', { class: 'btn', text: 'Copy', onclick: function () {
+          try { navigator.clipboard.writeText(title.value + '\n\n' + ta.value); toast('Copied'); } catch (e) { ta.select(); toast('Press Ctrl+C to copy'); }
+        } }),
+        h('button', { class: 'btn primary', text: 'Open GitHub issue', onclick: function () {
+          post({ cmd: 'report_open', title: title.value, body: ta.value }); closeMenus();
+        } })
+      ])
+    ]));
+    var o = contentOrigin();
+    d.style.left = Math.max(0, o.w - 460) + 'px'; d.style.top = '0px'; d.style.width = '440px';
+    d.classList.remove('hidden');
+    reportTa = ta;
+    post({ cmd: 'report_draft' });
+    syncOverlay();
+  }
+  var reportTa = null;
+
+  // Site panel: everything that is per-site in one popup (filtering, fingerprint protection, zoom, permissions).
+  var siteInfo = null;
   function shieldPop() {
     var t = activeTab(); if (!t) return;
     if (menuOpen === 'shield') { closeMenus(); return; }
     closeMenus(); menuOpen = 'shield';
+    siteInfo = null;
+    post({ cmd: 'site_info', host: t.host || t.site });
+    paintSitePop();
+    var o = contentOrigin(), r = $('#shield').getBoundingClientRect();
+    var d = $('#dropdown');
+    d.style.left = Math.max(0, Math.min(r.left - o.x - 150, o.w - 330)) + 'px'; d.style.top = '0px'; d.style.width = '320px';
+    d.classList.remove('hidden');
+    syncOverlay();
+  }
+  function paintSitePop() {
+    if (menuOpen !== 'shield') return;
+    var t = activeTab(); if (!t) return;
     var d = $('#dropdown'); clear(d);
-    var off = t.site_off;
-    var tog = h('input', { type: 'checkbox', checked: !off });
-    tog.addEventListener('change', function () { post({ cmd: 'site_toggle', host: t.site, enabled: tog.checked }); closeMenus(); });
-    d.appendChild(h('div', { class: 'shieldpop' }, [
+    var info = siteInfo, host = t.host || t.site;
+    function sw(checked, onchange) {
+      var c = h('input', { type: 'checkbox', checked: checked });
+      c.addEventListener('change', function () { onchange(c.checked); });
+      return h('label', { class: 'sw' }, [c, h('i')]);
+    }
+    var kids = [
       h('div', { class: 'hd', text: t.site }),
       h('div', { class: 'big', text: String(t.blocked || 0) }),
       h('div', { class: 'sub', text: 'requests blocked on this page' }),
-      h('div', { class: 'row' }, [h('div', { class: 'lbl', text: 'Block ads and trackers here' }), h('label', { class: 'sw' }, [tog, h('i')])]),
-      !S.settings.adblock ? h('div', { class: 'note', text: 'Blocking is turned off globally in Settings.' }) : null,
-      h('div', { class: 'note', text: 'Turning it off reloads the page.' })
-    ]));
-    var o = contentOrigin(), r = $('#shield').getBoundingClientRect();
-    d.style.left = Math.max(0, Math.min(r.left - o.x - 120, o.w - 290)) + 'px'; d.style.top = '0px'; d.style.width = '280px';
-    d.classList.remove('hidden');
+      h('div', { class: 'row' }, [h('div', { class: 'lbl', text: 'Block ads and trackers here' }),
+        sw(!t.site_off, function (on) { post({ cmd: 'site_toggle', host: t.site, enabled: on }); closeMenus(); })]),
+      h('div', { class: 'row' }, [h('div', { class: 'lbl', text: 'Fingerprint protection here' }),
+        sw(!(info && info.fp_off), function (on) { post({ cmd: 'site_fp', host: t.site, enabled: on }); closeMenus(); })]),
+      h('div', { class: 'row' }, [h('div', { class: 'lbl', text: 'Zoom ' + Math.round((t.zoom || 1) * 100) + '%' }),
+        h('div', { class: 'zbtns' }, [
+          h('button', { class: 'zb', text: '\u2212', title: 'Zoom out', onclick: function () { post({ cmd: 'zoom', tab: t.id, action: 'out' }); } }),
+          h('button', { class: 'zb', text: 'Reset', title: 'Reset zoom', onclick: function () { post({ cmd: 'zoom', tab: t.id, action: 'reset' }); } }),
+          h('button', { class: 'zb', text: '+', title: 'Zoom in', onclick: function () { post({ cmd: 'zoom', tab: t.id, action: 'in' }); } })
+        ])])
+    ];
+    if (info) {
+      var names = { camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications' };
+      Object.keys(names).forEach(function (k) {
+        var v = info.perms[k];
+        var sel = h('select', { class: 'psel' }, [
+          h('option', { value: 'ask', text: 'Ask' }), h('option', { value: 'allow', text: 'Allow' }), h('option', { value: 'block', text: 'Block' })
+        ]);
+        sel.value = v === true ? 'allow' : v === false ? 'block' : 'ask';
+        sel.addEventListener('change', function () {
+          post({ cmd: 'site_perm_set', host: host, kind: k, allow: sel.value === 'allow' ? true : sel.value === 'block' ? false : null });
+        });
+        kids.push(h('div', { class: 'row' }, [h('div', { class: 'lbl', text: names[k] }), sel]));
+      });
+    }
+    if (!S.settings.adblock) kids.push(h('div', { class: 'note', text: 'Blocking is turned off globally in Settings.' }));
+    if (!S.settings.fingerprint_resistance) kids.push(h('div', { class: 'note', text: 'Fingerprint protection is turned off globally in Settings.' }));
+    kids.push(h('div', { class: 'note', text: 'Changing filtering or fingerprint protection reloads the page.' }));
+    d.appendChild(h('div', { class: 'shieldpop' }, kids));
     syncOverlay();
   }
 
@@ -723,8 +792,15 @@
     perms: function (m) { perms = m.items || []; paintPerms(); },
     permission: function (m) { permQueue.push(m); renderPerm(); },
     meter: paintMeter,
-    zoom: function (m) { toast('Zoom ' + Math.round(m.zoom * 100) + '%'); },
-    find_result: function (m) { $('#find-res').textContent = $('#find-q').value ? (m.found ? '' : 'No matches') : ''; },
+    zoom: function (m) { toast('Zoom ' + Math.round(m.zoom * 100) + '%'); if (menuOpen === 'shield') setTimeout(paintSitePop, 30); },
+    report_draft: function (m) { if (menuOpen === 'report' && reportTa) reportTa.value = m.text; },
+    site_info: function (m) { siteInfo = m; paintSitePop(); },
+    find_result: function (m) {
+      var el = $('#find-res');
+      if (!$('#find-q').value) { el.textContent = ''; return; }
+      if (!m.found && !m.total) { el.textContent = 'No matches'; return; }
+      el.textContent = m.total ? ((m.cur || '?') + ' of ' + (m.total >= 10000 ? '10000+' : m.total)) : '';
+    },
     filter_status: function (m) { filterStatus = m.text; var el = $('#filter-status'); if (el) el.textContent = m.text + ' '; },
     focus_url: function () { closeMenus(); if (view) closeView(); urlEl.focus(); urlEl.select(); },
     view: function (m) { openView(m.name); },
