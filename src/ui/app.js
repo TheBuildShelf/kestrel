@@ -415,8 +415,28 @@
     post({ cmd: 'navigate', tab: t.id, input: text });
     urlEl.blur();
   }
+  // Inline autocomplete: if the typed text is the start of a site you have visited, fill in the rest (selected,
+  // so typing on or Backspace removes it; Enter opens the completed address).
+  var lastDelete = false;
+  function inlineComplete(items) {
+    var q = sug.raw;
+    if (lastDelete || !q || /\s/.test(q) || urlEl.selectionStart !== q.length || urlEl.value !== q) return;
+    var lq = q.toLowerCase();
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i]; if (it.kind === 'search') continue;
+      var disp = it.url.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+      if (disp.length > q.length && disp.toLowerCase().indexOf(lq) === 0) {
+        var host = disp.split('/')[0];
+        var comp = host.length > q.length && host.toLowerCase().indexOf(lq) === 0 ? host : disp;
+        urlEl.value = q + comp.slice(q.length);
+        urlEl.setSelectionRange(q.length, urlEl.value.length);
+        return;
+      }
+    }
+  }
   urlEl.addEventListener('focus', function () { urlEl.select(); });
-  urlEl.addEventListener('input', function () {
+  urlEl.addEventListener('input', function (e) {
+    lastDelete = !!(e && e.inputType && e.inputType.indexOf('delete') === 0);
     var q = urlEl.value.trim();
     sug.raw = q;
     if (!q) { sug.items = []; closeMenus(); return; }
@@ -664,6 +684,7 @@
     cur.appendChild(toggle('https_only', 'HTTPS-only mode', 'Upgrades http:// and warns before falling back.'));
     cur.appendChild(toggle('send_gpc', 'Send Global Privacy Control and Do Not Track'));
     cur.appendChild(toggle('fingerprint_resistance', 'Reduce browser fingerprinting', 'Applies to pages loaded after the change. May break a few sites.'));
+    cur.appendChild(toggle('search_suggestions', 'Search suggestions in the address bar', 'Sends what you type (not addresses) to your search engine to get suggestions. Off = only your bookmarks and history are used.'));
     cur.appendChild(toggle('clear_on_exit', 'Clear browsing data when Kestrel closes', 'Cookies, cache, site storage, history. Tabs are not restored.'));
     cur.appendChild(row('Browsing data', 'Cookies, cache, site storage and history, right now.', h('button', { class: 'btn danger', text: 'Clear now', onclick: function () { post({ cmd: 'clear_browsing_data' }); } })));
     cur.appendChild(h('div', { id: 'perm-list' }));
@@ -774,6 +795,16 @@
       var items = [{ kind: 'search', title: sug.raw, url: sug.raw }];
       (m.items || []).forEach(function (it) { items.push(it); });
       sug.items = items; sug.sel = -1; renderSug();
+      inlineComplete(items);
+    },
+    suggest_web: function (m) {
+      if (m.id !== sug.id || document.activeElement !== urlEl) return;
+      var have = {}; sug.items.forEach(function (it) { have[(it.title || it.url).toLowerCase()] = 1; });
+      var sel = sug.sel;
+      (m.items || []).slice(0, 5).forEach(function (s) {
+        if (!have[s.toLowerCase()]) sug.items.push({ kind: 'search', title: s, url: s });
+      });
+      sug.sel = sel; renderSug();
     },
     history: function (m) { histItems = m.items || []; paintHistory(); },
     bookmarks: function (m) { bmItems = m.items || []; paintBookmarks(); },

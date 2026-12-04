@@ -6,6 +6,7 @@ pub enum UserEvent {
     /// Raw JSON from the UI shell (origin already verified by the IPC handler).
     Ipc(String),
     Hotkey(&'static str),
+    WebSuggest { id: u32, items: Vec<String> },
     /// The page zoom changed outside our own zoom() (Ctrl+wheel, pinch).
     ZoomChanged { tab: u32, factor: f64 },
     TabTitle(u32, String),

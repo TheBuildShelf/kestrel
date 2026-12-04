@@ -38,6 +38,8 @@ pub struct Settings {
     pub https_only: bool,
     pub send_gpc: bool,
     pub fingerprint_resistance: bool,
+    /// Send what you type in the address bar to the search engine to get suggestions.
+    pub search_suggestions: bool,
 
     pub sponsorblock: bool,
     pub sb_cats: BTreeMap<String, String>,
@@ -86,6 +88,7 @@ impl Default for Settings {
             https_only: true,
             send_gpc: true,
             fingerprint_resistance: true,
+            search_suggestions: true,
             sponsorblock: true,
             sb_cats: sb,
             dearrow: false,

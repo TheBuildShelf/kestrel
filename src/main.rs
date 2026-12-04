@@ -15,6 +15,7 @@ mod report;
 mod settings;
 mod sponsorblock;
 mod storage;
+mod suggest;
 mod updater;
 mod urls;
 

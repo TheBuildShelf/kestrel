@@ -817,6 +817,9 @@ impl App {
                 }
             }
             UserEvent::Hotkey(name) => self.hotkey(name),
+            UserEvent::WebSuggest { id, items } => {
+                self.send(json!({"type": "suggest_web", "id": id, "items": items}));
+            }
             UserEvent::ZoomChanged { tab, factor } => {
                 let cur = self.tab(tab).map(|t| t.zoom).unwrap_or(1.0);
                 if (factor - cur).abs() > 0.001 {
@@ -1418,6 +1421,15 @@ impl App {
             Cmd::Suggest { id, q } => {
                 let items = with_store(|s| s.suggest(&q, 8).unwrap_or_default()).unwrap_or_default();
                 self.send(json!({"type": "suggest", "id": id, "items": items}));
+                if self.settings.search_suggestions && crate::suggest::worth_asking(&q) {
+                    let (p, engine, q) = (self.proxy.clone(), self.settings.search_engine.clone(), q.trim().to_string());
+                    std::thread::spawn(move || {
+                        let items = crate::suggest::fetch(&engine, &q);
+                        if !items.is_empty() {
+                            let _ = p.send_event(UserEvent::WebSuggest { id, items });
+                        }
+                    });
+                }
             }
             Cmd::BookmarkToggle { url, title } => {
                 if urls::is_safe_nav(&url) {
