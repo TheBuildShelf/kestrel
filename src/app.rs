@@ -1001,7 +1001,8 @@ impl App {
                 }
             }
             // generic (class / id based) cosmetic filters
-            if self.settings.adblock && self.settings.cosmetic_filtering && !urls::is_internal(&url) {
+            // (not on web apps / sign-in hosts: filtering is skipped there, and scanning a huge DOM only freezes the page)
+            if self.settings.adblock && self.settings.cosmetic_filtering && !urls::is_internal(&url) && !with_net(|n| n.bypass(&host)) {
                 if let Some(w) = self.wv_of(tab) {
                     let (p, u) = (self.proxy.clone(), url.clone());
                     let _ = w.evaluate_script_with_callback(sponsorblock::COLLECT_JS, move |r| {
