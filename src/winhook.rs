@@ -211,6 +211,10 @@ unsafe fn install_inner(wv: &WebView, tab: u32, proxy: &EventLoopProxy<UserEvent
 
         // ---- network layer: adblock, 3rd-party cookie header strip, GPC/DNT ------------------
         webview.AddWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        // Whether the "*" filter is currently registered. On hosts where every filter is skipped anyway (web apps
+        // such as Gmail, sign-in providers, sites the person switched off) the filter is removed, so WebView2 no
+        // longer hands each of their hundreds of requests to this app's UI thread, which could make pages stall.
+        let filter_on = Rc::new(Cell::new(true));
         {
             let env = env.clone();
             webview.add_WebResourceRequested(
@@ -222,10 +226,25 @@ unsafe fn install_inner(wv: &WebView, tab: u32, proxy: &EventLoopProxy<UserEvent
         // ---- navigation policy (https-only, tracking params) ------------------------------------
         {
             let p = proxy.clone();
+            let fo = filter_on.clone();
             webview.add_NavigationStarting(
-                &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
                     let Some(args) = args else { return Ok(()) };
                     let uri = pw(|s| args.Uri(s))?;
+                    if let Some(sender) = &sender {
+                        if uri.starts_with("http://") || uri.starts_with("https://") {
+                            let skip = with_net(|n| n.bypass(&urls::host_of(&uri)));
+                            if skip && fo.get() {
+                                if sender.RemoveWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL).is_ok() {
+                                    fo.set(false);
+                                }
+                            } else if !skip && !fo.get() {
+                                if sender.AddWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL).is_ok() {
+                                    fo.set(true);
+                                }
+                            }
+                        }
+                    }
                     if let NavDecision::Redirect(to) = with_net(|n| n.on_navigation(tab, &uri)) {
                         args.SetCancel(true)?;
                         let _ = p.send_event(UserEvent::TabNavigate(tab, to));
