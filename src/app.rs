@@ -828,6 +828,13 @@ impl App {
                     self.push_state();
                 }
             }
+            UserEvent::OpenLinkTab { opener, url } => {
+                if urls::is_safe_nav(&url) && url != "about:blank" {
+                    let at = self.idx(opener).map(|i| i + 1);
+                    self.open_tab(&url, false, at);
+                    self.toast("Opened in a new tab");
+                }
+            }
             UserEvent::WebSuggest { id, items } => {
                 self.send(json!({"type": "suggest_web", "id": id, "items": items}));
             }

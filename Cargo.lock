@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "kestrel"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "adblock",
  "base64",

@@ -326,6 +326,44 @@ unsafe fn install_inner(wv: &WebView, tab: u32, proxy: &EventLoopProxy<UserEvent
             )?;
         }
 
+        // ---- right-click menu: add "Open link in new tab" above WebView2's own entries ----------------
+        if let Ok(w11) = webview.cast::<ICoreWebView2_11>() {
+            let p = proxy.clone();
+            let _ = w11.add_ContextMenuRequested(
+                &ContextMenuRequestedEventHandler::create(Box::new(move |sender, args| {
+                    let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                    let target = args.ContextMenuTarget()?;
+                    let mut has = BOOL::default();
+                    target.HasLinkUri(&mut has)?;
+                    if !has.as_bool() {
+                        return Ok(());
+                    }
+                    let link = pw(|s| target.LinkUri(s))?;
+                    if !urls::is_safe_nav(&link) {
+                        return Ok(());
+                    }
+                    let env: ICoreWebView2Environment9 = sender.cast::<ICoreWebView2_2>()?.Environment()?.cast()?;
+                    let item = env.CreateContextMenuItem(
+                        &HSTRING::from("Open link in new tab"),
+                        None::<&IStream>,
+                        COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
+                    )?;
+                    let p2 = p.clone();
+                    let mut tok = 0i64;
+                    item.add_CustomItemSelected(
+                        &CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                            let _ = p2.send_event(UserEvent::OpenLinkTab { opener: tab, url: link.clone() });
+                            Ok(())
+                        })),
+                        &mut tok,
+                    )?;
+                    args.MenuItems()?.InsertValueAtIndex(0, &item)?;
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
+
         // ---- shortcuts while the page has keyboard focus ----------------------------------------
         {
             let p = proxy.clone();

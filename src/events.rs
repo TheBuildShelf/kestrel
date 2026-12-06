@@ -7,6 +7,8 @@ pub enum UserEvent {
     Ipc(String),
     Hotkey(&'static str),
     WebSuggest { id: u32, items: Vec<String> },
+    /// "Open link in new tab" from the right-click menu (background tab next to the opener).
+    OpenLinkTab { opener: u32, url: String },
     /// The page says document.readyState is complete although no finish event arrived.
     LoadStuckCleared { tab: u32 },
     /// The page zoom changed outside our own zoom() (Ctrl+wheel, pinch).
