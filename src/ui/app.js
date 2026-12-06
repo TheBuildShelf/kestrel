@@ -278,7 +278,7 @@
       '-',
       { label: 'Full screen', key: 'F11', run: function () { post({ cmd: 'fullscreen' }); } },
       { label: S.settings.layout === 'vertical' ? 'Use horizontal tabs' : 'Use vertical tabs', run: function () { post({ cmd: 'set_setting', key: 'layout', value: S.settings.layout === 'vertical' ? 'horizontal' : 'vertical' }); } },
-      { label: 'DRM / Widevine test', run: function () { if (t) post({ cmd: 'navigate', tab: t.id, input: 'about:drm' }); } },
+      { label: 'DRM / Widevine test', run: function () { if (t) { if (view) closeView(); post({ cmd: 'navigate', tab: t.id, input: 'about:drm' }); } } },
       { label: 'Report a problem...', run: function () { reportPop(); } },
       { label: 'Settings', key: 'Ctrl+,', run: function () { openView('settings'); } }
     ], o.w - 250, 0, 240);
@@ -410,7 +410,9 @@
     syncOverlay();
   }
   function go(text) {
-    var t = activeTab(); if (!t) return;
+    var t = activeTab(); if (!t || !String(text).trim()) return;
+    // An open panel (Settings, History, ...) hides the page, so leave it or the new site loads unseen.
+    if (view) closeView();
     closeMenus();
     post({ cmd: 'navigate', tab: t.id, input: text });
     urlEl.blur();
@@ -881,14 +883,14 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { e.preventDefault(); post({ cmd: 'hotkey', name: 'escape' }); return; }
     var n = hotkeyFor(e);
-    if (n) { e.preventDefault(); post({ cmd: 'hotkey', name: n }); }
+    if (n) { e.preventDefault(); if (view && /^(back|forward|reload|hard-reload|next-tab|prev-tab|tab-(\d|last))$/.test(n)) closeView(); post({ cmd: 'hotkey', name: n }); }
   }, true);
 
   // ---------------------------------------------------------------- wiring
   $('#newtab').addEventListener('click', function () { post({ cmd: 'new_tab' }); });
-  $('#back').addEventListener('click', function () { var t = activeTab(); if (t) post({ cmd: 'back', tab: t.id }); });
-  $('#fwd').addEventListener('click', function () { var t = activeTab(); if (t) post({ cmd: 'forward', tab: t.id }); });
-  $('#reload').addEventListener('click', function () { var t = activeTab(); if (t) post({ cmd: t.loading ? 'stop' : 'reload', tab: t.id }); });
+  $('#back').addEventListener('click', function () { var t = activeTab(); if (t) { if (view) closeView(); post({ cmd: 'back', tab: t.id }); } });
+  $('#fwd').addEventListener('click', function () { var t = activeTab(); if (t) { if (view) closeView(); post({ cmd: 'forward', tab: t.id }); } });
+  $('#reload').addEventListener('click', function () { var t = activeTab(); if (t) { if (view) closeView(); post({ cmd: t.loading ? 'stop' : 'reload', tab: t.id }); } });
   $('#star').addEventListener('click', function () { post({ cmd: 'hotkey', name: 'bookmark' }); });
   $('#dl').addEventListener('click', function (e) { e.stopPropagation(); downloadsPop(); });
   $('#menu').addEventListener('click', function (e) { e.stopPropagation(); mainMenu(); });
