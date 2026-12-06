@@ -217,6 +217,8 @@ pub struct App {
     force_tx: Sender<()>,
     pending_perms: HashMap<u32, (String, &'static str)>,
     heaps: HashMap<u32, u64>,
+    /// Ticks each tab has been "loading" for; used to clear a spinner that never got its finish event.
+    loading_ticks: HashMap<u32, u32>,
     popup_times: Vec<Instant>,
     session_dirty: bool,
     last_save: Instant,
@@ -304,6 +306,7 @@ impl App {
             force_tx,
             pending_perms: HashMap::new(),
             heaps: HashMap::new(),
+            loading_ticks: HashMap::new(),
             popup_times: Vec::new(),
             session_dirty: false,
             last_save: Instant::now(),
@@ -817,6 +820,14 @@ impl App {
                 }
             }
             UserEvent::Hotkey(name) => self.hotkey(name),
+            UserEvent::LoadStuckCleared { tab } => {
+                let changed = self.tab_mut(tab).map(|t| std::mem::replace(&mut t.loading, false)).unwrap_or(false);
+                self.loading_ticks.remove(&tab);
+                if changed {
+                    crate::log_event(&format!("cleared a stuck loading spinner on tab {tab}"));
+                    self.push_state();
+                }
+            }
             UserEvent::WebSuggest { id, items } => {
                 self.send(json!({"type": "suggest_web", "id": id, "items": items}));
             }
@@ -1050,6 +1061,29 @@ impl App {
             self.send_downloads();
         }
         self.tick_n += 1;
+        // Spinner safety net: some pages (Gmail among them) leave the tab "loading" even though the document is
+        // done. After a few seconds, ask the page itself and clear the spinner if it says it has finished.
+        let stuck: Vec<u32> = {
+            let ids: Vec<u32> = self.tabs.iter().filter(|t| t.loading && t.wv.is_some()).map(|t| t.id).collect();
+            self.loading_ticks.retain(|id, _| ids.contains(id));
+            ids.into_iter()
+                .filter(|id| {
+                    let n = self.loading_ticks.entry(*id).or_insert(0);
+                    *n += 1;
+                    *n >= 6 && *n % 3 == 0
+                })
+                .collect()
+        };
+        for tab in stuck {
+            if let Some(w) = self.wv_of(tab) {
+                let p = self.proxy.clone();
+                let _ = w.evaluate_script_with_callback("document.readyState", move |r| {
+                    if r.contains("complete") {
+                        let _ = p.send_event(UserEvent::LoadStuckCleared { tab });
+                    }
+                });
+            }
+        }
         let mut changed = false;
         if !with_net(|n| n.take_dirty()).is_empty() {
             changed = true;

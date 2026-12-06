@@ -7,6 +7,8 @@ pub enum UserEvent {
     Ipc(String),
     Hotkey(&'static str),
     WebSuggest { id: u32, items: Vec<String> },
+    /// The page says document.readyState is complete although no finish event arrived.
+    LoadStuckCleared { tab: u32 },
     /// The page zoom changed outside our own zoom() (Ctrl+wheel, pinch).
     ZoomChanged { tab: u32, factor: f64 },
     TabTitle(u32, String),
